@@ -166,8 +166,19 @@ function resumeMatch() { const M = Store.current(); if (M) gameScreen(M); }
 function gameScreen(M) {
   if (G && G.timer) clearTimeout(G.timer);
   G = { M, input: '', err: '', timer: null, flash: '' }; wakeOn();
-  if (!M.visits.length) Sound.play('game_on'); // pierwszy leg meczu
+  initPB();
+  if (!M.visits.length) gameOn(); // pierwszy leg meczu
   renderGame(); scheduleBot();
+}
+function gameOn() { Sound.play('game_on'); if (Store.settings().fx) FX.gameOn(); }
+// rekordy graczy z profilem (historia + to, co już padło w tym meczu) → animacja „NEW PERSONAL BEST!”
+function initPB() {
+  const S = replay(G.M); G.pb = {};
+  G.M.players.forEach((pl, i) => {
+    if (!pl.pid || pl.bot != null) return;
+    const A = profileStats(pl.pid, 'all'), st = S.ps[i], cos = Object.keys(A.co).map(Number).concat(st.coList || []);
+    G.pb[i] = { co: Math.max(0, ...cos), leg: Math.min(...[A.bestLeg, st.bestLeg].filter(x => x > 0), 999), avg: A.bestAvg };
+  });
 }
 const curPlayer = S => G.M.players[G.M.sides[S.turn][S.ptr[S.turn]]];
 const isBlocked = S => G.hold || S.done || pendingLegEnd(G.M, S) || curPlayer(S).bot != null;
@@ -197,6 +208,7 @@ function renderGame() {
   const title = `${M.sets ? `First to ${M.sets} sets · ` : ''}${lg}<br>${M.game}${M.sets ? ` · Set ${S.setNo + 1}` : ''} · Leg ${S.legInSet + 1}`;
   const disp = G.hold ? `<small>${esc(G.hold.msg)}<br><span style="font-size:12px;opacity:.7">tap here to skip</span></small>` : botTurn ? `<small>${esc(pname(cp, true))} is throwing…</small>` : G.input !== '' ? G.input : G.flash ? `<small>${esc(G.flash)}</small>` : `<small>${esc(pname(cp, true))} to throw</small>`;
   const k = d => `<div onclick="gKey(${d})">${d}</div>`, qb = i => `<div class="q" onclick="gQuick(${i})">${q[i]}</div>`;
+  pendingBack = 'exitGame()';
   show(`<div class="top"><button class="btn back" onclick="exitGame()">‹ Menu</button><div class="ttl gt">${title}</div></div>
   <div class="cards ${n >= 3 ? 'n4' : 'n2'}">${cards}</div>
   <div class="inp ${G.err ? 'bad' : ''}" ${G.hold ? 'onclick="skipHold()"' : ''}>${disp}</div><div class="err">${esc(G.err)}</div>
@@ -249,19 +261,56 @@ function commit(v) {
   G.M.visits.push(v); Store.saveCurrent(G.M); vib(30);
   const L = pendingLegEnd(G.M, replay(G.M));
   if (L) {
-    if (L.darts === 9 && G.M.game === 501) banner('NINE-DARTER!', 'y'); else if (L.checkout === 170) banner('THE BIG FISH!', 'y');
+    const fx = Store.settings().fx, nine = L.darts === 9 && G.M.game === 501;
+    if (!fx) { if (nine) banner('NINE-DARTER!', 'y'); else if (L.checkout === 170) banner('THE BIG FISH!', 'y'); }
     // odliczanie do 0; dźwięki już grają (człowiek: od wpisania wyniku; bot: startują teraz);
-    // okno końca lega/seta/meczu dopiero po hymnie
+    // okno końca lega/seta/meczu dopiero po hymnie i animacjach
     const c = CO || startCheckoutAudio(L.matchWon ? 'game_shot_match' : L.setWon ? 'game_shot_set' : 'game_shot');
     CO = null;
     const h = G.hold = { S: S0, c, msg: `${pname(G.M.players[v.who], true)} checks out ${from}!` };
     renderGame(); animScore(k, from, 0, v.pts); S0.rem[k] = 0;
-    Promise.all([c.done, wait(animDur(v.pts) + 300)]).then(() => releaseHold(h));
+    const fxDone = fx ? legFx(L, nine, c, h) : null;
+    Promise.all([c.done, wait(animDur(v.pts) + 300), fxDone]).then(() => releaseHold(h));
     return;
   }
   renderGame();
   if (v.pts > 0) animScore(k, from, from - v.pts, v.pts);
+  // lektor czyta wynik rundy (nagrania 0–29; nigdy przy zamknięciu), 180 = animacja
+  Sound.play('s' + v.pts);
+  announceRequire();
+  if (Store.settings().fx) { // 180 = duża animacja; 100–179 i bust = małe
+    if (v.pts === 180) FX.s180(); else if (v.pts >= 100) FX.ton(v.pts); else if (v.pts === 0 && canFinish(from)) FX.bust();
+  }
   scheduleBot();
+}
+// „You require …” przed rundą gracza-człowieka (botom nie czytamy), gdy reszta ≤170 i da się ją zamknąć 3 lotkami.
+// Głos czeka w kolejce za odczytem wyniku poprzedniej rundy.
+function announceRequire() {
+  const S = replay(G.M); if (S.done || pendingLegEnd(G.M, S) || curPlayer(S).bot != null) return;
+  const r = S.rem[S.turn];
+  if (canFinish(r)) { Sound.play('you_require'); Sound.play('r' + r); }
+}
+// Animacje końca lega: (nine-darter / 170) → wygrany leg albo mecz (zawsze zwycięzca, także rywal) → scena hymnu, dopóki gra hymn.
+// Zwraca obietnicę końca animacji lega/meczu (okno Next leg czeka na nią i na koniec hymnu).
+function legFx(L, nine, c, h) {
+  const M = G.M, S = replay(M), pl = M.players[L.player], st = S.ps[L.player];
+  const head = { name: pl.name, country: pl.country, darts: L.darts, avg: L.legAvg[L.player], title: L.setWon && !L.matchWon ? 'SET WON!' : 'LEG WON!' };
+  const sc = (M.sets ? S.sets : S.legs).join(' – ');
+  // nowe rekordy: zamknięcie i najkrótszy leg zwycięzcy lega; po meczu najwyższa średnia każdego gracza z profilem
+  const rec = [], pb = G.pb || {}, many = Object.keys(pb).length > 1, who = i => many ? M.players[i].name + ': ' : '';
+  const b = pb[L.player];
+  if (b) {
+    if (b.co > 0 && L.checkout > b.co) rec.push(`${who(L.player)}HIGHEST CHECKOUT · ${L.checkout}`);
+    if (b.leg < 999 && L.darts < b.leg) rec.push(`${who(L.player)}BEST LEG · ${L.darts} DARTS`);
+    b.co = Math.max(b.co, L.checkout); b.leg = Math.min(b.leg, L.darts);
+  }
+  if (L.matchWon) Object.keys(pb).forEach(i => { const s = S.ps[i], a = avg3(s.pts, s.darts);
+    if (pb[i].avg > 0 && s.darts >= 9 && a > pb[i].avg) rec.push(`${who(i)}HIGHEST AVERAGE · ${f2(a)}`); });
+  return new Promise(res => FX.run([
+    ...(nine ? [() => FX.s9()] : L.checkout === 170 ? [() => FX.s170()] : []),
+    L.matchWon ? () => FX.match({ name: pl.name, country: pl.country, score: sc, darts: st.darts, avg: avg3(st.pts, st.darts) }) : () => FX.leg(head),
+    () => { res(); if (rec.length) FX.record(rec); if (G.hold === h && c.music && !c.fin && !c.cancelled) FX.anthem(L.matchWon ? { name: pl.name, country: pl.country, darts: st.darts, avg: avg3(st.pts, st.darts), title: 'MATCH WON!' } : head, 600000, skipHold); }
+  ]));
 }
 const LEG_PAUSE = 1800; // ms przerwy, gdy hymnu nie ma albo dźwięk wyłączony
 const animDur = pts => Math.min(1400, 450 + pts * 5);
@@ -280,9 +329,11 @@ function startCheckoutAudio(call) {
     const d = await Sound.play(call);
     await wait(d * 1000);
     if (c.cancelled) return;
-    const a = await Sound.play('anthem');
+    const a = Store.settings().anthem ? await Sound.play('anthem') : 0; // hymn można wyłączyć w Ustawieniach
     if (c.cancelled) { Sound.stopMusic(); return; } // anulowano w trakcie wczytywania
+    c.music = a > 0; // scena hymnu tylko, gdy hymn naprawdę gra
     await wait(a ? a * 1000 : LEG_PAUSE);
+    c.fin = true;
   })();
   CO = c; return c;
 }
@@ -290,9 +341,9 @@ function startCheckoutAudio(call) {
 function cancelCheckoutAudio() {
   if (CO) { CO.cancelled = true; CO = null; }
   if (G && G.hold && G.hold.c) G.hold.c.cancelled = true;
-  Sound.stopMusic();
+  Sound.stopMusic(); FX.stop();
 }
-function releaseHold(h) { if (G.hold === h && $('gkp')) { G.hold = null; renderGame(); scheduleBot(); } }
+function releaseHold(h) { if (G.hold === h && $('gkp')) { G.hold = null; FX.stop(); renderGame(); scheduleBot(); } }
 function skipHold() { if (G.hold) { const h = G.hold; cancelCheckoutAudio(); releaseHold(h); } }
 // Odliczanie wyniku: szybko na początku, wolno pod koniec; im wyższa runda, tym bardziej liczba rośnie i dłużej liczy.
 function animScore(k, from, to, pts) {
@@ -328,9 +379,9 @@ function legOverlay(L) {
   const head = L.matchWon ? 'GAME SHOT AND THE MATCH!' : L.setWon ? 'GAME SHOT AND THE SET!' : 'GAME SHOT!';
   overlay(`<div class="gs">${head}</div><h2>${w}</h2><p class="center">Checkout <b>${L.checkout}</b> · ${L.darts} darts</p>
   <table class="tbl"><tr><th>Leg average</th><th></th></tr>${M.players.map((p, i) => `<tr><td>${nameHTML(p, true)}</td><td>${f2(L.legAvg[i])}</td></tr>`).join('')}</table>
-  <div class="row"><button class="btn r" onclick="gUndo()">Undo</button><button class="btn g" onclick="${L.matchWon ? 'finishMatch()' : 'nextLeg()'}">${L.matchWon ? 'Summary ▶' : L.setWon ? 'Next set ▶' : 'Next leg ▶'}</button></div>`);
+  <div class="row"><button class="btn r" onclick="gUndo()">Undo</button><button class="btn g" onclick="${L.matchWon ? 'finishMatch()' : 'nextLeg()'}">${L.matchWon ? 'Summary ▶' : L.setWon ? 'Next set ▶' : 'Next leg ▶'}</button></div>`, true);
 }
-function nextLeg() { G.M.ack = G.M.visits.length; Store.saveCurrent(G.M); G.flash = ''; Sound.play('game_on'); renderGame(); scheduleBot(); }
+function nextLeg() { G.M.ack = G.M.visits.length; Store.saveCurrent(G.M); G.flash = ''; gameOn(); renderGame(); scheduleBot(); }
 function finishMatch() {
   const rec = matchRecord(G.M, true); Store.addHistory(rec); Store.clearCurrent(); wakeOff();
   if (G.M.tour) tourMatchDone(G.M);

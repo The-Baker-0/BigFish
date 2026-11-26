@@ -6,10 +6,27 @@ const f2 = x => (Math.round(x * 100) / 100).toFixed(2);
 const pct = (h, a) => a ? `${h}/${a} (${f2(h / a * 100)}%)` : '–';
 const MODES = { training: 'Training', multi: 'Multiplayer', tournament: 'Tournament', doubles: 'Doubles' };
 
-function show(html, full) { closeOv(); const a = $('app'); a.className = full ? 'full' : ''; a.innerHTML = html + FOOT; window.scrollTo(0, 0); }
-const topbar = (title, back = 'menu()') => `<div class="top"><button class="btn back" onclick="${back}">‹ Back</button><div class="ttl">${title}</div><div class="sp"></div></div>`;
+// Strzałka/gest „wstecz” w telefonie działa jak przycisk Back na ekranie (curBack = kod akcji Back bieżącego ekranu).
+let curBack = null, pendingBack = null;
+function show(html, full) {
+  closeOv(); const a = $('app'); a.className = full ? 'full' : ''; a.innerHTML = html + FOOT; window.scrollTo(0, 0);
+  curBack = pendingBack || 'menu()'; pendingBack = null;
+}
+const topbar = (title, back = 'menu()') => { pendingBack = back; return `<div class="top"><button class="btn back" onclick="${back}">‹ Back</button><div class="ttl">${title}</div><div class="sp"></div></div>`; };
+try { history.replaceState({ bf: 0 }, ''); history.pushState({ bf: 1 }, ''); } catch (e) { }
+window.addEventListener('popstate', () => {
+  if (curBack === null) { history.back(); return; } // ekran główny: wstecz zamyka aplikację
+  history.pushState({ bf: 1 }, '');
+  const ov = $('ov');
+  if (ov) { // okno: „Cancel”, jeśli jest; okna końca lega nie zamykamy
+    const c = [...ov.querySelectorAll('button')].find(b => b.textContent.trim() === 'Cancel');
+    if (c) c.click(); else if (!ov.dataset.keep) closeOv();
+    return;
+  }
+  try { new Function(curBack)(); } catch (e) { }
+});
 
-function overlay(html) { closeOv(); const d = document.createElement('div'); d.className = 'ov'; d.id = 'ov'; d.innerHTML = `<div class="box">${html}</div>`; document.body.appendChild(d); }
+function overlay(html, keep) { closeOv(); const d = document.createElement('div'); d.className = 'ov'; d.id = 'ov'; if (keep) d.dataset.keep = 1; d.innerHTML = `<div class="box">${html}</div>`; document.body.appendChild(d); }
 function closeOv() { const o = $('ov'); if (o) o.remove(); }
 let _ok = null;
 function confirmBox(text, okLabel, fn) {
@@ -37,7 +54,7 @@ const LOGO = (() => {
   const seg = (r1, r2, a1, a2, f) => { const [a, b] = P(a1, r2), [c, d] = P(a2, r2), [e, g] = P(a2, r1), [h, k] = P(a1, r1); return `<path d="M${a},${b}A${r2},${r2} 0 0 1 ${c},${d}L${e},${g}A${r1},${r1} 0 0 0 ${h},${k}Z" fill="${f}"/>`; };
   let board = `<g transform="translate(100,100)"><circle r="94.6" fill="#000"/>`;
   for (let i = 0; i < 20; i++) { const a1 = -99 + i * 18, a2 = a1 + 18, o = i % 2, r = 86; board += seg(r * .92, r, a1, a2, o ? G : R) + seg(r * .62, r * .92, a1, a2, o ? T : B) + seg(r * .55, r * .62, a1, a2, o ? G : R) + seg(r * .1, r * .55, a1, a2, o ? T : B); }
-  board += `<circle r="8.6" fill="${G}"/><circle r="3.9" fill="${R}"/></g><circle cx="100" cy="100" r="95" fill="#000" opacity=".3"/>`;
+  board += `<circle r="8.6" fill="${G}"/><circle r="3.9" fill="${R}"/></g><circle cx="100" cy="100" r="95" fill="#000" opacity=".1"/>`;
   const fish = `<g transform="translate(122,118) rotate(72) scale(1.55)"><path d="M-30,0 Q-10,-19 16,-6 L34,-17 L29,0 L34,17 L16,6 Q-10,19 -30,0Z" fill="${G}" stroke="#000" stroke-width="3"/><path d="M-8,-12 L3,-21 L7,-10Z" fill="${R}" stroke="#000" stroke-width="2"/><circle cx="-19" cy="-3" r="3.4" fill="${T}" stroke="#000" stroke-width="1"/><circle cx="-19.5" cy="-3" r="1.6" fill="#000"/></g>`;
   const rp = 'M30,178 Q70,60 172,26';
   const rod = `<path d="${rp}" fill="none" stroke="#000" stroke-width="10" stroke-linecap="round"/><path d="${rp}" fill="none" stroke="${T}" stroke-width="6" stroke-linecap="round"/><circle cx="42" cy="152" r="11" fill="${R}" stroke="#000" stroke-width="3"/><line x1="172" y1="26" x2="128" y2="84" stroke="#000" stroke-width="4"/><line x1="172" y1="26" x2="128" y2="84" stroke="${T}" stroke-width="2"/>`;
@@ -59,6 +76,7 @@ function menu() {
   <button class="btn" onclick="profilesScreen()">Profiles</button>
   <button class="btn" onclick="historyScreen()">History</button>
   <button class="btn" onclick="settingsScreen()">Settings</button>`);
+  curBack = null; // ekran główny: wstecz = wyjście z aplikacji
 }
 
 /* ---------- STATYSTYKI PROFILU ---------- */
@@ -84,6 +102,15 @@ function profileStats(pid, mode) {
   return A;
 }
 
+// liczniki „na zawsze” z profilu (niezależne od historii); Reset stats je zeruje (resetAt)
+function lifeStats(p, mode) {
+  const L = { b: [0, 0, 0, 0, 0, 0], n170: 0, n9: 0 };
+  Object.values(p.life || {}).forEach(e => {
+    if (e.d < (p.resetAt || 0) || (mode !== 'all' && e.mode !== mode)) return;
+    e.b.forEach((x, k) => L.b[k] += x); L.n170 += e.n170; L.n9 += e.n9;
+  });
+  return L;
+}
 function chaosStats(pid) {
   const p = Store.profile(pid); const from = p ? p.resetAt || 0 : 0;
   const T = {};
@@ -110,6 +137,7 @@ function addProfileClick() {
 }
 
 function profileView(pid, mode) {
+  Store.ensureLife();
   const p = Store.profile(pid); if (!p) return profilesScreen();
   const isDef = Store.settings().defaultPid === pid;
   const chips = [['all', 'All'], ['training', 'Training'], ['multi', 'Multiplayer'], ['tournament', 'Tournament'], ['doubles', 'Doubles'], ['chaos', 'Chaos']]
@@ -121,7 +149,7 @@ function profileView(pid, mode) {
       ${Object.entries(T).map(([k, t]) => `<tr><td>${names[k]}</td><td>${t.n}</td><td>${t.hits}</td><td>${f2(t.hits / t.n * 100)}%</td><td>${t.hits ? f2(t.darts / t.hits) : '–'}</td></tr>`).join('')}</table>`
       : '<p class="mut center">No Chaos sessions yet.</p>';
   } else {
-    const A = profileStats(pid, mode); const s = Store.settings();
+    const A = profileStats(pid, mode), s = Store.settings(), LF = lifeStats(p, mode);
     const coA = s.coMethod === 'darts' ? A.coAttD : A.coAttR;
     const cos = Object.entries(A.co).map(([v, c]) => [+v, c]).sort((a, b) => b[0] - a[0]);
     body = `<div class="kpi">
@@ -137,7 +165,10 @@ function profileView(pid, mode) {
       <tr><td>Best leg</td><td>${A.bestLeg ? A.bestLeg + ' darts' : '–'}</td></tr>
       <tr><td>Highest score</td><td>${A.hi || '–'}</td></tr>
       <tr><td>Tournaments won</td><td>${Store.history().filter(r => r.kind === 'tournament' && r.pid === pid && r.won && r.date >= (p.resetAt || 0)).length}</td></tr></table>
-    <h3>Big scores</h3><table class="tbl">${BUCKETS.map((b, k) => `<tr><td>${b[2]}</td><td>${A.b[k]}</td></tr>`).join('')}</table>
+    <h3>Big scores</h3><p class="mut" style="margin-top:-4px">All-time counters: deleting a match from History doesn't lower them.</p>
+    <table class="tbl">${BUCKETS.map((b, k) => `<tr><td>${b[2]}</td><td>${LF.b[k]}</td></tr>`).join('')}
+      <tr class="sep"><td colspan="2"></td></tr>
+      <tr><td>170 checkouts (Big Fish)</td><td>${LF.n170}</td></tr><tr><td>Nine-darters</td><td>${LF.n9}</td></tr></table>
     <h3>Highest checkouts</h3>${cos.length ? `<table class="tbl" id="cot">${cos.map(([v, c], i) => `<tr ${i >= 10 ? 'class="more" style="display:none"' : ''}><td>${v}</td><td>×${c}</td></tr>`).join('')}</table>
       ${cos.length > 10 ? `<button class="btn sm" onclick="document.querySelectorAll('#cot .more').forEach(e=>e.style.display='');this.remove()">Show all</button>` : ''}` : '<p class="mut">No checkouts yet.</p>'}
     <h3>Recent matches</h3><div class="list">${A.recent.map(histItem).join('') || '<p class="mut">No matches yet.</p>'}</div>`;
@@ -223,11 +254,14 @@ function settingsScreen() {
   <div class="set"><span>Procent zamknięć</span>${sel('coMethod', [['rounds', 'na rundy'], ['darts', 'lotki w double']])}</div>
   <h3>Bot</h3>
   <div class="set"><span>Pauza przed wynikiem bota</span>${sel('botDelay', [0.5, 1, 1.5, 2, 3].map(n => [n, n + ' s']))}</div>
+  <h3>Wygląd</h3>
+  <div class="set"><span>Animacje (180, 170 i inne)</span>${sw('fx')}</div>
   <h3>Telefon</h3>
   <div class="set"><span>Wibracje</span>${sw('vibrate')}</div>
   <div class="set"><span>Ekran nie gaśnie w trakcie gry</span>${sw('wake')}</div>
   <h3>Dźwięk</h3>
   <div class="set"><span>Dźwięki</span>${sw('sound')}</div>
+  <div class="set"><span>Hymn Ally Pally po zamknięciu lega</span>${sw('anthem')}</div>
   <div class="set"><span>Głośność</span><input type="range" min="0" max="100" value="${s.volume}" onchange="Store.setSetting('volume',+this.value)"></div>
   <h3>Dane</h3>
   <button class="btn sm r" onclick="confirmBox('Wyczyścić całą historię?','Wyczyść',()=>{Store.clearHistory();settingsScreen()})">Wyczyść historię</button>

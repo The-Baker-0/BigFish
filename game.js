@@ -21,7 +21,7 @@ function validateScore(r, s) {
 
 function newPlayerStats() {
   return { pts: 0, darts: 0, f9pts: 0, f9darts: 0, hi: 0, b: [0, 0, 0, 0, 0, 0], coAttR: 0, coAttD: 0, coHit: 0, coList: [],
-    bestLeg: 0, legsWon: 0, legsLost: 0, last: null, legPts: 0, legDarts: 0, legVisits: 0 };
+    bestLeg: 0, legsWon: 0, legsLost: 0, n9: 0, last: null, legPts: 0, legDarts: 0, legVisits: 0 };
 }
 
 // M: { mode, game, sets, legs, players:[{name,pid,bot,country,first,last}], sides:[[playerIdx,...],...], visits:[{pts,darts,dd}] }
@@ -48,6 +48,7 @@ function replay(M) {
     // leg wygrany
     st.coHit++; st.coList.push(r);
     const darts = S.legDarts[s];
+    if (darts === 9 && M.game === 501) st.n9++; // nine-darter (zaliczany zamykającemu)
     M.sides.forEach((side, k) => side.forEach(pi => {
       if (k === s) { S.ps[pi].legsWon++; if (!S.ps[pi].bestLeg || darts < S.ps[pi].bestLeg) S.ps[pi].bestLeg = darts; }
       else S.ps[pi].legsLost++;
@@ -91,7 +92,7 @@ function matchRecord(M, finished) {
       return { name: pl.name, pid: pl.pid || null, bot: pl.bot, country: pl.country, first: pl.first, last: pl.last,
         pts: st.pts, darts: st.darts, f9pts: st.f9pts, f9darts: st.f9darts, hi: st.hi, b: st.b,
         coAttR: st.coAttR, coAttD: st.coAttD, coHit: st.coHit, coList: st.coList, bestLeg: st.bestLeg,
-        legsWon: st.legsWon, legsLost: st.legsLost };
+        legsWon: st.legsWon, legsLost: st.legsLost, n9: st.n9 };
     })
   };
 }

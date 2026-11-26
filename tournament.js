@@ -102,6 +102,12 @@ function tourMatchDone(M) {
   m.w = S.winner === hs ? 0 : (humanIsA ? m.b : m.a);
   m.avA = avg3(S.ps[humanIsA ? 0 : 1].pts, S.ps[humanIsA ? 0 : 1].darts); m.avB = avg3(S.ps[humanIsA ? 1 : 0].pts, S.ps[humanIsA ? 1 : 0].darts);
   tourStep(T); Tour.save(T);
+  // animacje turnieju: awans / odpadnięcie (małe) albo zwycięstwo (cały ekran)
+  if (!Store.settings().fx) return;
+  const r = M.tour.r, me = T.entrants[0], op = T.entrants[humanIsA ? m.b : m.a], score = `${sc[hs]} – ${sc[os]}`;
+  if (m.w === 0 && r === 3) FX.champion({ name: me.name, country: me.country, title: 'TOURNAMENT WINNER', prize: money(PRIZE[4]) });
+  else if (m.w === 0) FX.tourRound(ROUND_NAMES[r + 1].replace(/s$/, ''), `beat ${op.last || op.name} ${score}`);
+  else FX.tourOut(r === 3 ? 'Runner-up' : 'in the ' + ROUND_NAMES[r], money(PRIZE[r]));
 }
 function tourSimNext() { const T = Tour.get(); tourStep(T); Tour.save(T); tourBracket(); }
 function tourHTML(T) {

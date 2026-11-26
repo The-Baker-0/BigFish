@@ -55,6 +55,7 @@ function chaosRender() {
   const t = st.target, hits = st.res.filter(x => x.hit).length;
   const darts = st.res.reduce((a, x) => a + x.darts, 0) + (st.round - 1) * 3;
   const hint = t.type === 'C' && Store.settings().hints ? coHint(t.val) : null;
+  pendingBack = 'chaosEnd()';
   show(`<div class="top"><button class="btn back" onclick="chaosEnd()">‹ End</button><div class="ttl">Chaos</div><div class="sp"></div></div>
   <p class="center mut">Target ${st.idx + 1}/${CH.n || '∞'} · Round ${st.round}/${CH.rounds || '∞'}</p>
   <div class="target"><small>${t.name}</small><b>${t.label}</b>${hint ? `<div class="chips">${hint.map(h => `<span class="${chipCls(h)}">${h}</span>`).join('')}</div>` : ''}</div>
