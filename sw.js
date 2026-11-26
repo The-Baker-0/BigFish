@@ -1,5 +1,5 @@
 // Tryb offline: zapisuje pliki aplikacji w pamięci telefonu. Po każdej zmianie plików podnieść wersję.
-const V = 'bigfish-v19';
+const V = 'bigfish-v20';
 // Dodając nowe pliki dźwięków, dopisz je tutaj (brakujący plik na liście blokuje instalację trybu offline).
 const FILES = ['./', 'index.html', 'style.css', 'data.js', 'bot.js', 'game.js', 'store.js', 'ui.js', 'voice.js', 'play.js', 'chaos.js', 'tournament.js',
   'manifest.json', 'icon-192.png', 'icon-512.png', 'sounds/anthem.mp3',
