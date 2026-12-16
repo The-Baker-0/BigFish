@@ -6,24 +6,38 @@ const f2 = x => (Math.round(x * 100) / 100).toFixed(2);
 const pct = (h, a) => a ? `${h}/${a} (${f2(h / a * 100)}%)` : '–';
 const MODES = { training: 'Training', multi: 'Multiplayer', tournament: 'Tournament', doubles: 'Doubles' };
 
-// Strzałka/gest „wstecz” w telefonie działa jak przycisk Back na ekranie (curBack = kod akcji Back bieżącego ekranu).
-let curBack = null, pendingBack = null;
+// Strzałka/gest „wstecz” w telefonie działa jak przycisk Back na ekranie (curBack = kod akcji Back bieżącego ekranu;
+// null = ekran główny → wyjście z aplikacji).
+// Każde przejście na NOWY ekran (po dotknięciu) dodaje własny wpis historii – Chrome pomija wpisy dodane bez dotknięcia,
+// więc nie wystarcza jeden wpis dokładany po każdym „wstecz” (drugie naciśnięcie z rzędu zamykało aplikację).
+let curBack = null, pendingBack = null, navDepth = 0, navKey = null, navFromPop = false, navSkip = 0;
 function show(html, full) {
   closeOv(); const a = $('app'); a.className = full ? 'full' : ''; a.innerHTML = html + FOOT; window.scrollTo(0, 0);
-  curBack = pendingBack || 'menu()'; pendingBack = null;
+  const k = pendingBack || 'menu()'; curBack = k === '#menu' ? null : k; pendingBack = null;
+  navSync();
+}
+function navSync() {
+  if (navFromPop) { navKey = curBack; return; }
+  if (curBack === null) { if (navDepth > 0) { navSkip++; history.go(-navDepth); navDepth = 0; } } // menu: zwiń historię
+  else if (curBack !== navKey) { try { history.pushState({ bf: navDepth + 1 }, ''); navDepth++; } catch (e) { } } // nowy ekran
+  navKey = curBack;
 }
 const topbar = (title, back = 'menu()') => { pendingBack = back; return `<div class="top"><button class="btn back" onclick="${back}">‹ Back</button><div class="ttl">${title}</div><div class="sp"></div></div>`; };
-try { history.replaceState({ bf: 0 }, ''); history.pushState({ bf: 1 }, ''); } catch (e) { }
 window.addEventListener('popstate', () => {
-  if (curBack === null) { history.back(); return; } // ekran główny: wstecz zamyka aplikację
-  history.pushState({ bf: 1 }, '');
+  if (navSkip) { navSkip--; return; } // to nasze zwijanie historii
+  navDepth = Math.max(0, navDepth - 1);
+  if (curBack === null) { if (navDepth > 0) { navSkip++; history.go(-navDepth); navDepth = 0; } else history.back(); return; }
   const ov = $('ov');
-  if (ov) { // okno: „Cancel”, jeśli jest; okna końca lega nie zamykamy
-    const c = [...ov.querySelectorAll('button')].find(b => b.textContent.trim() === 'Cancel');
-    if (c) c.click(); else if (!ov.dataset.keep) closeOv();
-    return;
-  }
-  try { new Function(curBack)(); } catch (e) { }
+  navFromPop = true;
+  try {
+    if (ov) { // okno: „Cancel”, jeśli jest; okna końca lega nie zamykamy
+      const c = [...ov.querySelectorAll('button')].find(b => b.textContent.trim() === 'Cancel');
+      if (c) c.click(); else if (!ov.dataset.keep) closeOv();
+    } else new Function(curBack)();
+  } catch (e) { }
+  navFromPop = false;
+  if (curBack === null) { if (navDepth > 0) { navSkip++; history.go(-navDepth); navDepth = 0; } }
+  else if (navDepth === 0 || ov) { try { history.pushState({ bf: navDepth + 1 }, ''); navDepth++; } catch (e) { } } // zapas: zostajemy na ekranie
 });
 
 function overlay(html, keep) { closeOv(); const d = document.createElement('div'); d.className = 'ov'; d.id = 'ov'; if (keep) d.dataset.keep = 1; d.innerHTML = `<div class="box">${html}</div>`; document.body.appendChild(d); }
@@ -67,6 +81,7 @@ const LOGO = (() => {
 function menu() {
   wakeOff();
   const cur = Store.current();
+  pendingBack = '#menu'; // ekran główny: wstecz = wyjście z aplikacji
   show(`${LOGO}<div class="brand">Big<span>Fish</span></div>
   ${cur ? `<button class="btn g" onclick="resumeMatch()">▶ Resume</button>` : ''}
   <button class="btn" onclick="trainingMenu()">Training</button>
@@ -76,7 +91,6 @@ function menu() {
   <button class="btn" onclick="profilesScreen()">Profiles</button>
   <button class="btn" onclick="historyScreen()">History</button>
   <button class="btn" onclick="settingsScreen()">Settings</button>`);
-  curBack = null; // ekran główny: wstecz = wyjście z aplikacji
 }
 
 /* ---------- STATYSTYKI PROFILU ---------- */
