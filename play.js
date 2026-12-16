@@ -43,7 +43,8 @@ function pickGame(next) {
 }
 function pickSets() {
   const d = Store.settings().sets;
-  show(topbar('Format', 'menu()') + `<h2>Sets</h2><p class="mut center">First to · “No sets” = legs only</p><div class="tiles c3">
+  const back = { training: 'pickLevel()', multi: 'mpPlayers()', doubles: 'dbPlayers()' }[SU.mode] || 'menu()';
+  show(topbar('Format', back) + `<h2>Sets</h2><p class="mut center">First to · “No sets” = legs only</p><div class="tiles c3">
   ${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => `<button class="tile ${n === d ? 'on' : ''}" onclick="SU.sets=${n};pickLegs()">${n || 'No sets'}</button>`).join('')}</div>`);
 }
 function pickLegs() {
@@ -61,7 +62,7 @@ function afterFormat() {
 function mpStart() { const p = Store.defaultProfile(); SU = { mode: 'multi', slots: [{ t: 'h', name: p ? p.name : '' }, { t: 'h', name: '' }] }; pickGame('mpPlayers()'); }
 const levelSelect = (cur, onch, label) => `<select onchange="${onch}">${BOT_AVG.map((a, l) => `<option value="${l}" ${l === cur ? 'selected' : ''}>${label}Level ${l + 1} (~${a})</option>`).join('')}</select>`;
 function mpPlayers() {
-  show(topbar('Players', 'mpStart()') + `<h2>Players</h2>${profileList()}
+  show(topbar('Players', `pickGame('mpPlayers()')`) + `<h2>Players</h2>${profileList()}
   ${SU.slots.map((s, i) => `<div class="slot"><div class="row">${s.t === 'h'
     ? `<input list="pl" placeholder="Player ${i + 1} name" value="${esc(s.name)}" oninput="SU.slots[${i}].name=this.value" maxlength="20">`
     : levelSelect(s.level, `SU.slots[${i}].level=+this.value`, 'Bot · ')}
@@ -107,7 +108,7 @@ function dbSlot(i) {
   return `<div class="slot"><div class="row">${type}${pick}</div></div>`;
 }
 function dbPlayers() {
-  show(topbar('Teams', 'dbStart()') + `<h2>Doubles</h2>
+  show(topbar('Teams', `pickGame('dbPlayers()')`) + `<h2>Doubles</h2>
   <h3>Team 1</h3>${dbSlot(0)}${dbSlot(1)}<h3>Team 2</h3>${dbSlot(2)}${dbSlot(3)}
   <div class="err" id="perr"></div><button class="btn g" onclick="dbNext()">Next ›</button>`);
 }
@@ -126,14 +127,16 @@ function bullupStart() {
   BU = { val: Array.from({ length: n }, () => []), queue: [...Array(n).keys()], input: '', msg: 'Everyone throws 3 darts. Highest total starts.', order: null, tok: 0 };
   renderBullup();
 }
+// Back z rzutu o kolejność: turniej → drabinka; ustawianie meczu → wybór legów; rewanż → menu
+const buBack = () => SU.tour ? 'tourBracket()' : (SU.slots || SU.level != null) ? 'pickLegs()' : 'menu()';
 function renderBullup() {
   if (BU.order) {
-    show(topbar('Order', 'menu()') + `<h2>Throwing order</h2><table class="tbl">${BU.order.map((k, i) => `<tr><td>${i + 1}. ${sideLabel(k)}</td><td>${BU.val[k].join(' / ')}</td></tr>`).join('')}</table>
+    show(topbar('Order', buBack()) + `<h2>Throwing order</h2><table class="tbl">${BU.order.map((k, i) => `<tr><td>${i + 1}. ${sideLabel(k)}</td><td>${BU.val[k].join(' / ')}</td></tr>`).join('')}</table>
     <button class="btn g" onclick="startMatch()">Game on! ▶</button>`); return;
   }
   const cur = BU.queue[0], pl = buThrower(cur), isBot = pl.bot != null;
   const rows = SU.sides.map((s, k) => `<tr ${k === cur ? 'style="color:#fff;font-weight:700"' : ''}><td>${k === cur ? '▶ ' : ''}${nameHTML(buThrower(k))}</td><td>${BU.val[k].length ? BU.val[k].join(' / ') : '–'}</td></tr>`).join('');
-  show(topbar('Bull-up', 'menu()') + `<h2>Who starts?</h2><p class="center mut">${BU.msg}</p><table class="tbl big">${rows}</table>
+  show(topbar('Bull-up', buBack()) + `<h2>Who starts?</h2><p class="center mut">${BU.msg}</p><table class="tbl big">${rows}</table>
   <div class="inp">${isBot ? `<small>${esc(pname(pl))} is throwing…</small>` : (BU.input || '<small>3-dart total</small>')}</div><div class="err" id="buerr"></div>
   ${isBot ? '' : `<div class="kp k3 bu">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<div onclick="buKey(${d})">${d}</div>`).join('')}<div class="cf" onclick="BU.input='';renderBullup()">CLEAR</div><div onclick="buKey(0)">0</div><div class="ok" onclick="buOk()">OK</div></div>`}`);
   if (isBot) { const tok = ++BU.tok; setTimeout(() => { if (BU && BU.tok === tok && $('buerr')) buSet(BOT.bullup(pl.bot)); }, Store.settings().botDelay * 1000); }

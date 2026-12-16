@@ -125,7 +125,7 @@ function tourBracket() {
     const r = T.rounds.length - 1, m = T.rounds[r].find(x => x.a === 0 || x.b === 0);
     action = `<button class="btn g" onclick="tourPlay()">▶ Play ${ROUND_NAMES[r]} vs ${nameHTML(T.entrants[m.a === 0 ? m.b : m.a])}</button>`;
   } else action = `<p class="center mut">You're out. Watch the rest:</p><button class="btn g" onclick="tourSimNext()">Simulate ${ROUND_NAMES[T.rounds.length - 1]} ▶</button>`;
-  show(topbar('Tournament', 'menu()') + action + tourHTML(T) +
+  show(topbar('Tournament', T.done ? 'tournamentMenu()' : 'menu()') + action + tourHTML(T) +
     `<button class="btn sm" onclick="oomScreen()">Order of Merit</button>` +
     (T.done ? '' : `<button class="btn sm r" onclick="confirmBox('Abandon this tournament?','Abandon',()=>{localStorage.removeItem('bf_tour');tournamentMenu()})">Abandon tournament</button>`));
 }
