@@ -221,7 +221,15 @@ function gOk() { if (G.input !== '') submitScore(+G.input); }
 function gQuick(i) { G.input = ''; submitScore(Store.settings().quick[i]); }
 function submitScore(s) {
   const S = replay(G.M); if (isBlocked(S)) return;
-  const r = S.rem[S.turn], e = validateScore(r, s);
+  const r = S.rem[S.turn];
+  // wynik większy niż reszta (poprawna suma 3 lotek) = BUST: tylko animacja, runda się NIE zapisuje,
+  // kolejka zostaje; gracz wpisuje poprawny wynik albo 0 (No score). Lektor milczy.
+  if ((s > r || r - s === 1) && s <= 180 && !IMPOSSIBLE.has(s)) { // za dużo albo zostaje 1
+    G.err = 'Bust! Enter 0 or the correct score'; G.input = ''; vib([60, 40, 60]); renderGame();
+    if (Store.settings().fx) FX.bust(); else banner('BUST!');
+    return;
+  }
+  const e = validateScore(r, s);
   if (e) { G.err = e; G.input = ''; vib([60, 40, 60]); renderGame(); return; }
   G.err = ''; G.input = '';
   const byDarts = Store.settings().coMethod === 'darts';
@@ -278,8 +286,8 @@ function commit(v) {
   // lektor czyta wynik rundy (nagrania 0–29; nigdy przy zamknięciu), 180 = animacja
   Sound.play('s' + v.pts);
   announceRequire();
-  if (Store.settings().fx) { // 180 = duża animacja; 100–179 i bust = małe
-    if (v.pts === 180) FX.s180(); else if (v.pts >= 100) FX.ton(v.pts); else if (v.pts === 0 && canFinish(from)) FX.bust();
+  if (Store.settings().fx) { // 180 = duża animacja; 100–179 = mała (BUST w submitScore)
+    if (v.pts === 180) FX.s180(); else if (v.pts >= 100) FX.ton(v.pts);
   }
   scheduleBot();
 }

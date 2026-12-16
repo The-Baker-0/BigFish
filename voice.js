@@ -15,6 +15,7 @@ const Sound = (() => {
   const REQ = Array.from({ length: 169 }, (_, i) => i + 2).filter(n => ![169, 168, 166, 165, 163, 162, 159].includes(n)); // 162 pliki
   REQ.forEach(n => FILES['r' + n] = `sounds/require/r${n}.mp3`);
   let ctx = null, music = null, chain = Promise.resolve(); // chain = kolejka głosu lektora
+  const GAP = 500; // ms przerwy po komunikacie lektora, zanim zacznie się następny
   const buf = {};
   function ensure() {
     if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; ctx = new C(); }
@@ -52,7 +53,8 @@ const Sound = (() => {
     const vol = s.volume / 100, isMusic = name === 'anthem';
     if (isMusic) return start(name, vol, true);
     let started; const p = new Promise(r => started = r);
-    chain = chain.then(async () => { const d = await start(name, vol, false); started(d); await new Promise(r => setTimeout(r, d * 1000)); })
+    const gap = name === 'you_require' ? 0 : GAP; // „You require” łączy się z liczbą bez przerwy
+    chain = chain.then(async () => { const d = await start(name, vol, false); started(d); await new Promise(r => setTimeout(r, d * 1000 + gap)); })
       .catch(() => started(0));
     return p;
   }
